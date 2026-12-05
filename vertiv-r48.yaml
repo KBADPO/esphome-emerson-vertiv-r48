@@ -1,0 +1,161 @@
+esphome:
+  name: "vertiv-r48-charger"
+  friendly_name: "Vertiv R48 Charger"
+  comment: "CAN-контролер для Vertiv R48-2000e3 на ESP32-C3 Super Mini"
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://leodesigner/esphome-emerson-vertiv-r48
+    refresh: 1d
+
+# Логування через Type-C USB
+logger:
+  level: DEBUG
+  logs:
+    canbus: INFO
+    esp32_can: INFO
+
+# Підключення до Home Assistant
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+  # Аварійна точка доступу, якщо роутер недоступний
+  ap:
+    ssid: "Vertiv-R48-Fallback"
+    password: !secret ap_password
+
+captive_portal:
+
+# Вбудований веб-інтерфейс (можна зайти з браузера за IP-адресою ESP32)
+web_server:
+  port: 80
+
+# Вбудований синій світлодіод плати ESP32-C3 Super Mini
+status_led:
+  pin:
+    number: GPIO8
+    inverted: true
+
+# --------------------------------------------------------------------------
+# Апаратний CAN-контролер ESP32 (TWAI) + трансивер SN65HVD230
+# --------------------------------------------------------------------------
+canbus:
+  - platform: esp32_can
+    id: can_bus
+    tx_pin: GPIO4
+    rx_pin: GPIO3
+    bit_rate: 125kbps
+
+# --------------------------------------------------------------------------
+# Інтеграція Vertiv / Emerson R48
+# --------------------------------------------------------------------------
+emerson_r48:
+  canbus_id: can_bus
+  update_interval: 1s
+
+# --------------------------------------------------------------------------
+# Сенсори телеметрії
+# --------------------------------------------------------------------------
+sensor:
+  - platform: emerson_r48
+    output_voltage:
+      name: "Напруга виходу DC"
+      id: vertiv_out_volt
+      accuracy_decimals: 2
+      unit_of_measurement: "V"
+      device_class: voltage
+      state_class: measurement
+    output_current:
+      name: "Струм виходу DC"
+      id: vertiv_out_curr
+      accuracy_decimals: 2
+      unit_of_measurement: "A"
+      device_class: current
+      state_class: measurement
+    output_temp:
+      name: "Температура блока"
+      accuracy_decimals: 1
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+    input_voltage:
+      name: "Напруга мережі AC"
+      accuracy_decimals: 1
+      unit_of_measurement: "V"
+      device_class: voltage
+      state_class: measurement
+    max_output_current:
+      name: "Поточний ліміт струму DC"
+      accuracy_decimals: 1
+      unit_of_measurement: "A"
+
+  # Розрахункова вихідна потужність (Вт)
+  - platform: template
+    name: "Вихідна потужність DC"
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 1
+    lambda: |-
+      return id(vertiv_out_volt).state * id(vertiv_out_curr).state;
+
+# --------------------------------------------------------------------------
+# Керування параметрами (Числові уставки)
+# --------------------------------------------------------------------------
+number:
+  - platform: emerson_r48
+    output_voltage:
+      name: "Уставка напруги DC"
+      mode: box
+      min_value: 43.0
+      max_value: 58.0
+      step: 0.1
+    max_output_current:
+      name: "Уставка макс. струму DC"
+      mode: box
+      min_value: 1.0
+      max_value: 42.0
+      step: 0.5
+    max_input_current:
+      name: "Уставка макс. струму AC (вхід)"
+      mode: box
+      min_value: 1.0
+      max_value: 16.0
+      step: 0.5
+
+# --------------------------------------------------------------------------
+# Перемикачі
+# --------------------------------------------------------------------------
+switch:
+  - platform: emerson_r48
+    ac_sw:
+      name: "Вхід AC (Вимкнути)"
+    dc_sw:
+      name: "Вихід DC (Вимкнути)"
+    fan_sw:
+      name: "Вентилятор на максимум"
+    led_sw:
+      name: "Світлодіод блока"
+
+# --------------------------------------------------------------------------
+# Кнопки дій
+# --------------------------------------------------------------------------
+button:
+  - platform: emerson_r48
+    set_offline_values:
+      name: "Зберегти поточні налаштування як офлайн"
+  - platform: restart
+    name: "Перезавантажити контролер"
