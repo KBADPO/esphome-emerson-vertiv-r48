@@ -163,3 +163,4 @@ cython_debug/
 
 # ESPHome secrets — never commit real credentials (see secrets.yaml.example)
 secrets.yaml
+vertiv-r48-charger.yaml

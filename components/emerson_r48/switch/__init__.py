@@ -33,53 +33,25 @@ CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
             cv.GenerateID(CONF_EMERSON_R48_ID): cv.use_id(EmersonR48Component),
-            cv.Optional(CONF_AC_SWITCH): switch.SWITCH_SCHEMA.extend(
-                {
-                    cv.GenerateID(): cv.declare_id(EmersonR48Switch),
-                    cv.Optional(CONF_ICON, default=ICON_FLASH): cv.icon,
-#                    cv.Optional(CONF_MODE, default="BOX"): cv.enum(
-#                        switch.SWITCH_MODES, upper=True
-#                    ),
-                    cv.Optional(
-                        CONF_ENTITY_CATEGORY, default=ENTITY_CATEGORY_NONE
-                    ): cv.entity_category,
-                }
+            cv.Optional(CONF_AC_SWITCH): switch.switch_schema(
+                EmersonR48Switch,
+                icon=ICON_FLASH,
+                entity_category=ENTITY_CATEGORY_NONE,
             ),
-            cv.Optional(CONF_DC_SWITCH): switch.SWITCH_SCHEMA.extend(
-                {
-                    cv.GenerateID(): cv.declare_id(EmersonR48Switch),
-                    cv.Optional(CONF_ICON, default=ICON_CURRENT_AC): cv.icon,
-#                    cv.Optional(CONF_MODE, default="BOX"): cv.enum(
-#                        switch.SWITCH_MODES, upper=True
-#                    ),
-                    cv.Optional(
-                        CONF_ENTITY_CATEGORY, default=ENTITY_CATEGORY_NONE
-                    ): cv.entity_category,
-                }
+            cv.Optional(CONF_DC_SWITCH): switch.switch_schema(
+                EmersonR48Switch,
+                icon=ICON_CURRENT_AC,
+                entity_category=ENTITY_CATEGORY_NONE,
             ),
-            cv.Optional(CONF_FAN_SWITCH): switch.SWITCH_SCHEMA.extend(
-                {
-                    cv.GenerateID(): cv.declare_id(EmersonR48Switch),
-                    cv.Optional(CONF_ICON, default=ICON_CURRENT_AC): cv.icon,
-#                    cv.Optional(CONF_MODE, default="BOX"): cv.enum(
-#                        switch.SWITCH_MODES, upper=True
-#                    ),
-                    cv.Optional(
-                        CONF_ENTITY_CATEGORY, default=ENTITY_CATEGORY_NONE
-                    ): cv.entity_category,
-                }
+            cv.Optional(CONF_FAN_SWITCH): switch.switch_schema(
+                EmersonR48Switch,
+                icon=ICON_CURRENT_AC,
+                entity_category=ENTITY_CATEGORY_NONE,
             ),
-            cv.Optional(CONF_LED_SWITCH): switch.SWITCH_SCHEMA.extend(
-                {
-                    cv.GenerateID(): cv.declare_id(EmersonR48Switch),
-                    cv.Optional(CONF_ICON, default=ICON_CURRENT_AC): cv.icon,
-#                    cv.Optional(CONF_MODE, default="BOX"): cv.enum(
-#                        switch.SWITCH_MODES, upper=True
-#                    ),
-                    cv.Optional(
-                        CONF_ENTITY_CATEGORY, default=ENTITY_CATEGORY_NONE
-                    ): cv.entity_category,
-                }
+            cv.Optional(CONF_LED_SWITCH): switch.switch_schema(
+                EmersonR48Switch,
+                icon=ICON_CURRENT_AC,
+                entity_category=ENTITY_CATEGORY_NONE,
             ),
         }
     ).extend(cv.COMPONENT_SCHEMA)
@@ -88,7 +60,7 @@ CONFIG_SCHEMA = cv.All(
 
 async def to_code(config):
     hub = await cg.get_variable(config[CONF_EMERSON_R48_ID])
-    if config[CONF_AC_SWITCH]:
+    if CONF_AC_SWITCH in config:
         conf = config[CONF_AC_SWITCH]
         var = cg.new_Pvariable(conf[CONF_ID])
         await cg.register_component(var, conf)
@@ -99,7 +71,7 @@ async def to_code(config):
 #        cg.add(getattr(hub, "set_output_voltage_number")(var))
         cg.add(var.set_parent(hub, 0x0))
 
-    if config[CONF_DC_SWITCH]:
+    if CONF_DC_SWITCH in config:
         conf = config[CONF_DC_SWITCH]
         var = cg.new_Pvariable(conf[CONF_ID])
         await cg.register_component(var, conf)
@@ -110,7 +82,7 @@ async def to_code(config):
 #        cg.add(getattr(hub, "set_max_output_current_number")(var))
         cg.add(var.set_parent(hub, 0x1))
 
-    if config[CONF_FAN_SWITCH]:
+    if CONF_FAN_SWITCH in config:
         conf = config[CONF_FAN_SWITCH]
         var = cg.new_Pvariable(conf[CONF_ID])
         await cg.register_component(var, conf)
@@ -121,7 +93,7 @@ async def to_code(config):
 #        cg.add(getattr(hub, "set_max_output_current_number")(var))
         cg.add(var.set_parent(hub, 0x2))
 
-    if config[CONF_LED_SWITCH]:
+    if CONF_LED_SWITCH in config:
         conf = config[CONF_LED_SWITCH]
         var = cg.new_Pvariable(conf[CONF_ID])
         await cg.register_component(var, conf)
