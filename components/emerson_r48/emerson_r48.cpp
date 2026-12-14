@@ -55,9 +55,9 @@ void EmersonR48Component::gimme5(){
 
 
 void EmersonR48Component::setup() {
-  this->canbus->add_frame_callback([this](const canbus::CanFrame &frame) {
-    std::vector<uint8_t> data(frame.data, frame.data + frame.payload_length());
-    this->on_frame(frame.can_id, frame.remote_transmission_request, data);
+  this->canbus->add_callback([this](uint32_t can_id, bool extended_id, bool remote_transmission_request,
+                                    const std::vector<uint8_t> &data) {
+    this->on_frame(can_id, remote_transmission_request, data);
   });
 
   this->sendSync();
@@ -323,7 +323,7 @@ void EmersonR48Component::set_control(uint8_t msgv) {
   ESP_LOGD(TAG, "sent control can_message.data: %s", buffer);
 }
 
-void EmersonR48Component::on_frame(uint32_t can_id, bool rtr, std::vector<uint8_t> &data) {
+void EmersonR48Component::on_frame(uint32_t can_id, bool rtr, const std::vector<uint8_t> &data) {
   // Create a buffer to hold the formatted string
   // Each byte is represented by two hex digits and a space, +1 for null terminator
   size_t length = data.size();
