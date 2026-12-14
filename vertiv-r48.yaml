@@ -57,6 +57,8 @@ canbus:
     id: can_bus
     tx_pin: GPIO4
     rx_pin: GPIO3
+    can_id: 0x0607FF83
+    use_extended_id: true
     bit_rate: 125kbps
 
 # --------------------------------------------------------------------------

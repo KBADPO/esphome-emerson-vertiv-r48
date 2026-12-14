@@ -99,6 +99,8 @@ canbus:
     id: can_bus
     tx_pin: GPIO4
     rx_pin: GPIO3
+    can_id: 0x0607FF83
+    use_extended_id: true
     bit_rate: 125kbps
 
 # --------------------------------------------------------------------------
@@ -275,7 +277,6 @@ binary_sensor:
   - platform: template
     id: lifepo4_finish_trigger
     internal: true
-    update_interval: 1s
     lambda: |-
       if (!id(lifepo4_charge).state) {
         return false;
@@ -293,7 +294,7 @@ binary_sensor:
     filters:
       # Захист від 1-секундного шуму перед запуском таймера
       - delayed_on: 5s
-    on_turn_on:
+    on_press:
       # mode: single гарантує, що запущений відлік не скинеться при рості струму
       - script.execute: lifepo4_finish_timer
 
@@ -301,7 +302,6 @@ binary_sensor:
   - platform: template
     name: "LiFePO4: фінальний відлік 30 хв"
     id: lifepo4_done
-    update_interval: 1s
     lambda: |-
       return id(lifepo4_finish_timer).is_running();
 
@@ -309,7 +309,6 @@ binary_sensor:
   - platform: template
     name: "LiFePO4: захист по макс. напрузі комірки"
     id: lifepo4_cell_ovp
-    update_interval: 1s
     lambda: |-
       if (!id(lifepo4_charge).state) {
         return false;
@@ -320,7 +319,7 @@ binary_sensor:
       return id(bms_max_cell_v).state >= 3.60f;
     filters:
       - delayed_on: 5s
-    on_turn_on:
+    on_press:
       - logger.log: "LiFePO4: УВАГА! Напруга комірки >= 3.60 V — аварійна зупинка зарядки"
       - switch.turn_off: lifepo4_charge
 
@@ -328,12 +327,11 @@ binary_sensor:
   - platform: template
     name: "LiFePO4: перевищено макс. час зарядки (12 год)"
     id: lifepo4_max_time
-    update_interval: 10s
     lambda: |-
       return id(lifepo4_charge).state;
     filters:
       - delayed_on: 12h
-    on_turn_on:
+    on_press:
       - logger.log: "LiFePO4: спрацював запобіжний таймаут 12 год — вимикаю зарядку"
       - switch.turn_off: lifepo4_charge
 
