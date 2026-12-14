@@ -4,10 +4,17 @@
 # Профіль зарядки LiFePO4 16S:
 #   - Напруга зарядки (абсорбція): 55.7 V
 #   - Обмеження струму: 30 A
-#   - Якщо напруга тримається на уставці (>= 55.4 V, допуск 0.3 V)
-#     І струм зарядки впав нижче 3 A — рахується 30 хвилин.
-#   - Якщо протягом цих 30 хв струм знову перевищить 3 A — таймер скидається.
-#   - Після 30 хв безперервної умови зарядний пристрій вимикається.
+#   - Після зникнення та повернення живлення 220 В зарядка автоматично
+#     продовжується (RESTORE_DEFAULT_OFF + on_boot).
+#   - Завершення зарядки:
+#       1) Зарядка активна І напруга >= (поточна уставка - 0.3 V)
+#       2) Струм зарядки < 5 A
+#       3) Розбаланс комірок (sensor.yambms_1_delta_cell_voltage) < 0.01 V
+#          (при тимчасовій недоступності сенсора умова не спрацьовує)
+#     Після виконання цих умов запускається фіксований 30-хвилинний відлік,
+#     який НЕ скидається при повторному підвищенні струму, і вимикає зарядку.
+#   - Захист по комірці: при sensor.jk_bms_1_max_cell_voltage >= 3.60 V (5 с)
+#     зарядка аварійно вимикається (при недоступності сенсора режим не змінюється).
 #
 # Увімкнення зарядки: перемикач "Зарядка LiFePO4 16S" (з HA або веб-сторінки).
 # ============================================================================
@@ -16,6 +23,27 @@ esphome:
   name: "vertiv-r48-charger"
   friendly_name: "Vertiv R48 Charger"
   comment: "CAN-контролер для Vertiv R48-2000e3 на ESP32-C3 Super Mini + LiFePO4 16S"
+  on_boot:
+    priority: -100
+    then:
+      # Чекаємо ініціалізації CAN та першого обміну з Vertiv R48
+      - delay: 3s
+      - if:
+          condition:
+            switch.is_on: lifepo4_charge
+          then:
+            - logger.log: "LiFePO4: відновлення зарядки після зникнення живлення — U=55.7 V, I=30 A"
+            - number.set:
+                id: r48_set_volt
+                value: 55.7
+            - number.set:
+                id: r48_set_curr
+                value: 30.0
+            - delay: 200ms
+            - switch.turn_off: r48_dc_sw
+          else:
+            - logger.log: "LiFePO4: старт у режимі очікування — вихід DC вимкнено"
+            - switch.turn_on: r48_dc_sw
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -123,8 +151,22 @@ sensor:
     device_class: power
     state_class: measurement
     accuracy_decimals: 1
+    update_interval: 1s
     lambda: |-
+      if (!id(vertiv_out_volt).has_state() || !id(vertiv_out_curr).has_state()) {
+        return {};
+      }
       return id(vertiv_out_volt).state * id(vertiv_out_curr).state;
+
+  # Сенсори BMS з Home Assistant (при тимчасовій недоступності не змінюють режим)
+  - platform: homeassistant
+    id: bms_max_cell_v
+    entity_id: sensor.jk_bms_1_max_cell_voltage
+    internal: true
+  - platform: homeassistant
+    id: bms_delta_cell_v
+    entity_id: sensor.yambms_1_delta_cell_voltage
+    internal: true
 
 # --------------------------------------------------------------------------
 # Керування параметрами (Числові уставки)
@@ -162,6 +204,13 @@ switch:
     dc_sw:
       name: "Вихід DC (Вимкнути)"
       id: r48_dc_sw             # використовується логікою LiFePO4
+      on_turn_on:
+        # Якщо DC-вихід вимкнули вручну, синхронізуємо перемикач зарядки
+        - if:
+            condition:
+              switch.is_on: lifepo4_charge
+            then:
+              - switch.turn_off: lifepo4_charge
     fan_sw:
       name: "Вентилятор на максимум"
     led_sw:
@@ -178,9 +227,8 @@ switch:
     name: "Зарядка LiFePO4 16S"
     id: lifepo4_charge
     optimistic: true
-    # Після перезавантаження ESP32 зарядка сама не відновлюється —
-    # увімкніть вручну, якщо це потрібно.
-    restore_mode: NEVER_RESTORE
+    # Відновлює стан після зникнення/повернення 220 В (за замовчуванням OFF)
+    restore_mode: RESTORE_DEFAULT_OFF
     turn_on_action:
       - logger.log: "LiFePO4: старт зарядки — U=55.7 V, I=30 A"
       - number.set:
@@ -195,40 +243,98 @@ switch:
       - switch.turn_off: r48_dc_sw
     turn_off_action:
       - logger.log: "LiFePO4: зупинка зарядки — вихід DC вимкнено"
+      - script.stop: lifepo4_finish_timer
       # dc_sw ON = вимкнути вихід, тому для ЗУПИНКИ вмикаємо "dcOff" флаг
       - switch.turn_on: r48_dc_sw
 
 # --------------------------------------------------------------------------
-# Логіка завершення зарядки
+# Скрипт фіксованого 30-хвилинного відліку завершення (не скидається при рості струму)
+# --------------------------------------------------------------------------
+script:
+  - id: lifepo4_finish_timer
+    mode: single
+    then:
+      - logger.log: "LiFePO4: умови завершення виконані (U~уставка, I<5 A, delta<0.01 V) — відлік 30 хв"
+      - delay: 30min
+      - if:
+          condition:
+            switch.is_on: lifepo4_charge
+          then:
+            - logger.log: "LiFePO4: 30 хв минуло — вимикаю зарядний пристрій"
+            - switch.turn_off: lifepo4_charge
+
+# --------------------------------------------------------------------------
+# Логіка завершення та захисту зарядки
 # --------------------------------------------------------------------------
 binary_sensor:
-  # "Умова завершення": напруга тримається на уставці (>= 55.4 V при уставці
-  # 55.7 V) І струм зарядки < 3 A.
-  # Фільтр delayed_on: 30min перетворює цю умову на "триває безперервно
-  # 30 хвилин": якщо за цей час струм знову перевищить 3 A (або напруга
-  # просяде), відлік скидається.
-  # Коли 30 хв минуло — бінарний сенсор вмикається і вимикає зарядку.
+  # Тригер старту 30-хвилинного відліку:
+  #   - активний режим зарядки
+  #   - напруга >= (поточна уставка - 0.3 V)
+  #   - струм < 5 A
+  #   - розбаланс комірок < 0.01 V (якщо сенсор доступний)
   - platform: template
-    name: "LiFePO4: зарядка завершена (30 хв при I < 3 A)"
-    id: lifepo4_done
-    # Оновлюємо кожну секунду (разом з телеметрією emerson_r48)
+    id: lifepo4_finish_trigger
+    internal: true
     update_interval: 1s
     lambda: |-
-      // Умова діє тільки в активному режимі зарядки
       if (!id(lifepo4_charge).state) {
         return false;
       }
-      if (!id(vertiv_out_volt).has_state() || !id(vertiv_out_curr).has_state()) {
+      if (!id(vertiv_out_volt).has_state() || !id(vertiv_out_curr).has_state() || !id(r48_set_volt).has_state()) {
         return false;
       }
-      // Напруга тримається близько 55.7 V (допуск 0.3 V) І струм < 3 A
-      return id(vertiv_out_volt).state >= 55.4f && id(vertiv_out_curr).state < 3.0f;
+      if (!id(bms_delta_cell_v).has_state() || std::isnan(id(bms_delta_cell_v).state)) {
+        return false;
+      }
+      float target_v = id(r48_set_volt).state;
+      return id(vertiv_out_volt).state >= (target_v - 0.3f)
+          && id(vertiv_out_curr).state < 5.0f
+          && id(bms_delta_cell_v).state < 0.01f;
     filters:
-      - delayed_on: 30min
+      # Захист від 1-секундного шуму перед запуском таймера
+      - delayed_on: 5s
     on_turn_on:
-      - logger.log: "LiFePO4: струм < 3 A при 55.7 V тримався 30 хв — вимикаю зарядний пристрій"
-      # Вимкнення режиму викличе turn_off_action -> вимкнення виходу DC;
-      # після цього умова стане хибною і таймер готовий до наступного циклу.
+      # mode: single гарантує, що запущений відлік не скинеться при рості струму
+      - script.execute: lifepo4_finish_timer
+
+  # Видимий статус у HA та веб-інтерфейсі: чи триває фінальний 30-хв відлік
+  - platform: template
+    name: "LiFePO4: фінальний відлік 30 хв"
+    id: lifepo4_done
+    update_interval: 1s
+    lambda: |-
+      return id(lifepo4_finish_timer).is_running();
+
+  # Аварійне відключення при перевищенні напруги комірки (при недоступності сенсора ігнорується)
+  - platform: template
+    name: "LiFePO4: захист по макс. напрузі комірки"
+    id: lifepo4_cell_ovp
+    update_interval: 1s
+    lambda: |-
+      if (!id(lifepo4_charge).state) {
+        return false;
+      }
+      if (!id(bms_max_cell_v).has_state() || std::isnan(id(bms_max_cell_v).state)) {
+        return false;
+      }
+      return id(bms_max_cell_v).state >= 3.60f;
+    filters:
+      - delayed_on: 5s
+    on_turn_on:
+      - logger.log: "LiFePO4: УВАГА! Напруга комірки >= 3.60 V — аварійна зупинка зарядки"
+      - switch.turn_off: lifepo4_charge
+
+  # Загальний запобіжний таймаут безперервної зарядки (12 годин)
+  - platform: template
+    name: "LiFePO4: перевищено макс. час зарядки (12 год)"
+    id: lifepo4_max_time
+    update_interval: 10s
+    lambda: |-
+      return id(lifepo4_charge).state;
+    filters:
+      - delayed_on: 12h
+    on_turn_on:
+      - logger.log: "LiFePO4: спрацював запобіжний таймаут 12 год — вимикаю зарядку"
       - switch.turn_off: lifepo4_charge
 
 # --------------------------------------------------------------------------

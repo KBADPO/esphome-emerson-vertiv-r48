@@ -13,9 +13,9 @@ A used R48-3000e3 (3kW) with adapter interface can be found on Aliexpress for un
 
 ---
 
-### 1. Схема підключення (Wiring)
+## 1. Схема підключення (Wiring)
 
-#### А. З'єднання ESP32-C3 Super Mini та трансивера SN65HVD230 (VP230):
+### А. З'єднання ESP32-C3 Super Mini та трансивера SN65HVD230 (VP230):
 
 | ESP32-C3 Super Mini | Трансивер SN65HVD230 | Примітка |
 | :--- | :--- | :--- |
@@ -24,7 +24,7 @@ A used R48-3000e3 (3kW) with adapter interface can be found on Aliexpress for un
 | **GPIO4** | **CTX (TX)** | Передача CAN (TWAI TX) |
 | **GPIO3** | **CRX (RX)** | Прийом CAN (TWAI RX) |
 
-#### Б. З'єднання трансивера з блоком Vertiv R48:
+### Б. З'єднання трансивера з блоком Vertiv R48:
 
 | Трансивер SN65HVD230 | Роз'єм Vertiv R48 | Примітка |
 | :--- | :--- | :--- |
@@ -35,7 +35,7 @@ A used R48-3000e3 (3kW) with adapter interface can be found on Aliexpress for un
 
 ---
 
-### 2. Силове підключення (48 В до АКБ)
+## 2. Силове підключення (48 В до АКБ)
 
 * **Вихідний струм:** блок видає до ~42 А.
 * **Кабель:** Використовуйте мідний багатожильний дріт перерізом **не менше 6–10 мм²** (наприклад, ПВ-3 10 мм² або силіконовий 8–10 AWG).
@@ -43,7 +43,7 @@ A used R48-3000e3 (3kW) with adapter interface can be found on Aliexpress for un
 
 ---
 
-### 3. Рекомендовані уставки для 16s LiFePO4 (16 кВт·год)
+## 3. Рекомендовані уставки для 16s LiFePO4 (16 кВт·год)
 
 | Параметр | Рекомендоване значення | Пояснення |
 | :--- | :--- | :--- |
@@ -56,29 +56,31 @@ A used R48-3000e3 (3kW) with adapter interface can be found on Aliexpress for un
 
 ---
 
-### 4. Швидкий старт та прошивка
+## 4. Швидкий старт та прошивка
 
-1. Створіть файл `secrets.yaml` на основі `secrets.yaml.example` і вкажіть назву та пароль вашого Wi-Fi:
+У проєкті є конфігурації:
+- `vertiv-r48.yaml` — базове ручне керування та телеметрія (ESP32-C3 Super Mini + SN65HVD230).
+- `vertiv-r48-lifepo4.yaml` — розширена конфігурація з автоматикою зарядки LiFePO4 16S (55.7 В / 30 А, відновлення після зникнення 220 В, інтеграція з YamBMS/JK BMS, 30-хвилинний фінальний відлік та захист по комірках).
+- `emerson_r48_example.yaml` — базовий приклад для ESP8266 + MCP2515.
+
+1. Створіть `secrets.yaml` на основі `secrets.yaml.example` і заповніть усі секрети перед прошивкою:
    ```yaml
    wifi_ssid: "Ваш_WiFi"
    wifi_password: "Ваш_Пароль"
+   ap_password: "Пароль_аварійної_точки_доступу"
+   api_encryption_key: "32-байтний_Base64_ключ_з_Home_Assistant"
+   ota_password: "Пароль_для_OTA_оновлень"
    ```
 2. Підключіть ESP32-C3 Super Mini через кабель Type-C до комп'ютера.
 3. Прошийте через панель **ESPHome Dashboard** або консоль:
    ```bash
-   esphome run vertiv-r48.yaml
+   esphome run vertiv-r48-lifepo4.yaml
    ```
 4. Після підключення до Wi-Fi пристрій з'явиться в **Home Assistant** автоматично через інтеграцію ESPHome. Також доступний локальний веб-інтерфейс у браузері за IP-адресою контролера.
 
-Файли прикладів у цьому репозиторії:
-
-* `vertiv-r48.yaml` — базовий приклад для ESP32-C3 Super Mini + SN65HVD230 (телеметрія та керування);
-* `vertiv-r48-lifepo4.yaml` — приклад з автоматичною логікою зарядки LiFePO4 16S (55.7 В / 30 А, автозавершення);
-* `emerson_r48_example.yaml` — приклад для ESP8266 + MCP2515.
-
 ---
 
-### 5. Взаємодія з YamBMS
+## 5. Взаємодія з YamBMS
 
 * **YamBMS** і **контролер Vertiv** працюють окремо:
   * YamBMS збирає стан комірок акумулятора та передає дані в інвертор.
